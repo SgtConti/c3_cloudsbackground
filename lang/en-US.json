@@ -74,6 +74,30 @@
           "horizonY": {
             "name": "Horizon line",
             "desc": "Where the horizon sits, as a percentage down the view. 100 is the bottom edge. Only has an effect when Horizon is above 0."
+          },
+          "stored": {
+            "name": "Stored noise",
+            "desc": "0 = the clouds are computed, exactly as in earlier versions. 1 = they are read from clouds-noise.png, at a fraction of the cost. For 1 the effect must be on a Tiled Background that shows that image at 100% and covers the view."
+          },
+          "scrollX": {
+            "name": "Scroll X",
+            "desc": "Only with stored noise. Moves the clouds sideways, in layout pixels, on top of the movement of the object itself. For an object that is held still in the view."
+          },
+          "scrollY": {
+            "name": "Scroll Y",
+            "desc": "Only with stored noise. The same as Scroll X, up and down."
+          },
+          "cloudRed": {
+            "name": "Cloud red",
+            "desc": "Only with stored noise. How much red there is in cloud in full light: white by day, warm at dusk, dim blue at night."
+          },
+          "cloudGreen": {
+            "name": "Cloud green",
+            "desc": "Only with stored noise. How much green there is in cloud in full light: white by day, warm at dusk, dim blue at night."
+          },
+          "cloudBlue": {
+            "name": "Cloud blue",
+            "desc": "Only with stored noise. How much blue there is in cloud in full light: white by day, warm at dusk, dim blue at night."
           }
         }
       }

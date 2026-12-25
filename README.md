@@ -4,7 +4,7 @@ Construct 3 effect addon for procedural drifting cloud backgrounds. It supports 
 
 ## Install
 
-Download [`dist/sgtconti_clouds_background-1.3.0.0.c3addon`](dist/sgtconti_clouds_background-1.3.0.0.c3addon)
+Download [`dist/sgtconti_clouds_background-1.4.0.0.c3addon`](dist/sgtconti_clouds_background-1.4.0.0.c3addon)
 (use the **Download raw file** button), then in Construct 3 open *Menu → View →
 Addon Manager → Install new addon* and pick the file. Reload the editor when prompted.
 
@@ -20,6 +20,7 @@ produces the same package as a CI artifact under the
 
 - Four cloud types from one shader: cumulus, altostratus, cirrus and cumulonimbus.
 - Procedural cloud field; no texture dependency.
+- Optional **Stored noise**: the clouds read a ready-made image instead, at about a tenth of the cost.
 - Adjustable opacity, density, scale, wind, drift, bob, contrast, softness, sky tint and seed.
 - Optional transparent-area masking.
 - Uses layout-space coordinates so the cloud field follows layer scrolling.
@@ -62,6 +63,34 @@ between weather states instead.
 | Cloud type | `0` cumulus, `1` altostratus, `2` cirrus, `3` cumulonimbus. |
 | Horizon | Perspective toward a horizon line. `0` keeps the flat field. |
 | Horizon line | Where the horizon sits, as a percentage down the view. |
+| Stored noise | `0` computes the clouds, `1` reads them from an image. See below. |
+| Scroll X, Scroll Y | Stored noise only. Moves the clouds, in layout pixels, on top of the object's own movement. |
+| Cloud red, green, blue | Stored noise only. Colour of cloud in full light. |
+
+## Stored noise
+
+With **Stored noise** at `1` the noise comes from [`clouds-noise.png`](clouds-noise.png)
+(1024 x 1024, tiling) and a pixel costs four texture reads. The clouds are drawn differently
+from the computed ones: lit tops, shaded undersides, and a deck that recedes to the horizon.
+
+1. Make a **Tiled Background** with `clouds-noise.png` as its image, at image scale 100 %,
+   without offset, angle or colour, and add this effect to it.
+2. Set **Stored noise** to `1`. The noise image itself is never seen, only the clouds.
+3. Keep the object over the whole view, every tick: position and size of the viewport of its
+   layer, with some 64 pixels to spare on each side for a moving camera. The view has to be
+   at least 1100 layout pixels wide and high.
+
+The clouds follow the parallax of the layer. If the layer has none, use Scroll X and Y.
+Bob and Only on transparent have no meaning here and are ignored. It does not work as a
+layer effect, because then there is no noise image to read.
+
+## Compatibility
+
+1.4 can take the place of 1.3 in any project without a change to it: same ID, same
+parameters in the same order, new ones behind them and off. With Stored noise at `0` the
+picture is that of 1.3, value for value, on WebGL and WebGPU. Games saved with 1.3 load in a
+project that uses 1.4. `python3 tools/check_compat.py` checks the part that can be read
+from the manifest, and CI runs it.
 
 ## Horizon
 
@@ -102,7 +131,17 @@ The shader also returns early when its output cannot be seen — `Opacity` at 0,
 `Only on transparent` at 100 over opaque pixels — which skips the whole cloud field
 for those pixels.
 
-To reduce cost further in a project: lower `Scale` (fewer, larger cloud features
+Stored noise replaces all of this with four texture reads. Measured on a Radeon RX 9070 at
+2560 x 1440, with the pass in which Construct draws the noise image:
+
+| Cloud type | Computed | Stored noise |
+|---|---|---|
+| Cumulus (`0`) | 1.09 ms | 0.09 ms |
+| Altostratus (`1`) | 0.68 ms | 0.08 ms |
+| Cirrus (`2`) | 0.67 ms | 0.08 ms |
+| Cumulonimbus (`3`) | 1.09 ms | 0.08 ms |
+
+To reduce the cost of computed clouds in a project: lower `Scale` (fewer, larger cloud features
 alias less), or place the effect on a layer that is not redrawn every frame.
 
 ## Renderer consistency
