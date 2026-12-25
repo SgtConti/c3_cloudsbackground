@@ -4,7 +4,7 @@
   "type": "effect",
   "name": "Clouds Background",
   "id": "sgtconti_clouds_background",
-  "version": "1.3.0.0",
+  "version": "1.4.0.0",
   "author": "SgtConti",
   "website": "https://github.com/SgtConti/c3_cloudsbackground",
   "documentation": "https://github.com/SgtConti/c3_cloudsbackground",
@@ -144,6 +144,48 @@
       "type": "percent",
       "initial-value": 1,
       "uniform": "uHorizonY",
+      "interpolatable": true
+    },
+    {
+      "id": "stored",
+      "type": "float",
+      "initial-value": 0,
+      "uniform": "uStored",
+      "interpolatable": false
+    },
+    {
+      "id": "scrollX",
+      "type": "float",
+      "initial-value": 0,
+      "uniform": "uScrollX",
+      "interpolatable": true
+    },
+    {
+      "id": "scrollY",
+      "type": "float",
+      "initial-value": 0,
+      "uniform": "uScrollY",
+      "interpolatable": true
+    },
+    {
+      "id": "cloudRed",
+      "type": "percent",
+      "initial-value": 1,
+      "uniform": "uCloudRed",
+      "interpolatable": true
+    },
+    {
+      "id": "cloudGreen",
+      "type": "percent",
+      "initial-value": 0.99,
+      "uniform": "uCloudGreen",
+      "interpolatable": true
+    },
+    {
+      "id": "cloudBlue",
+      "type": "percent",
+      "initial-value": 0.965,
+      "uniform": "uCloudBlue",
       "interpolatable": true
     }
   ],

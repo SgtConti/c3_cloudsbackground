@@ -23,6 +23,9 @@ jobs:
           echo "version=$(jq -r '.version' addon.json)" >> "$GITHUB_OUTPUT"
           echo "name=$(jq -r '.name' addon.json)" >> "$GITHUB_OUTPUT"
 
+      - name: Check compatibility with 1.3
+        run: python3 tools/check_compat.py
+
       - name: Package addon
         run: |
           mkdir -p dist

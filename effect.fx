@@ -31,6 +31,12 @@ uniform vec3 uSkyBottom;
 uniform float uCloudType;
 uniform float uHorizon;
 uniform float uHorizonY;
+uniform float uStored;
+uniform float uScrollX;
+uniform float uScrollY;
+uniform float uCloudRed;
+uniform float uCloudGreen;
+uniform float uCloudBlue;
 
 mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
 
@@ -95,7 +101,149 @@ float ridged(vec2 uv, float t){
     return r;
 }
 
+// --- Stored noise -------------------------------------------------------------------
+// The clouds of "Stored noise": the object draws clouds-noise.png, and four reads of it
+// take the place of the 19 to 32 noise evaluations per pixel below.
+//
+// The effect has to be on a Tiled Background that shows the image at 100 % and covers
+// the view. Construct draws the object first and hands the effect the result, so the
+// noise is not read from the image but from where the object has put it: one whole tile
+// in the middle of the object. There a read on the seam has the neighbouring tile next to
+// it, and the edges of the object may hang over the edges of the screen. The two
+// rectangles say where that is, whichever way up the renderer keeps its surfaces.
+//
+// The object itself is not shown and neither is the background touched: what comes out
+// is cloud alone, premultiplied, for the ordinary blend to put over whatever is there.
+//
+//   noise red    puffs: round heads that touch, smaller heads on them
+//   noise green  field: slow, where there is cloud at all, and what bends the rest
+//   noise blue   fibres: fine soft creases, for edges and wisps
+const float NOISE_SIZE = 1024.0;    // width and height of clouds-noise.png
+
+vec4 storedNoise(vec2 p){
+	vec2 size = max(abs(layoutEnd - layoutStart), vec2(1.0));
+	vec2 inset = (size - NOISE_SIZE) * 0.5;
+	vec2 at = (inset + fract(p - inset / NOISE_SIZE) * NOISE_SIZE) / size;
+	return texture2D(samplerFront, srcOriginStart + at * (srcOriginEnd - srcOriginStart));
+}
+
+vec4 storedClouds(vec2 n){
+	vec2 size = max(abs(layoutEnd - layoutStart), vec2(1.0));
+	float density = clamp(uDensity, 0.0, 1.0);
+	float contrast = clamp(uContrast, 0.0, 1.0);
+	float softness = clamp(uSoftness, 0.0, 1.0);
+	float kind = floor(clamp(uCloudType, 0.0, 3.0) + 0.5);
+
+	// Horizon. The clouds are a flat deck seen from below: the nearer a row is to the
+	// horizon line, the further along the deck it looks, up to six times as far.
+	float horizon = clamp(uHorizon, 0.0, 1.0);
+	float low = clamp(n.y / max(clamp(uHorizonY, 0.0, 1.0), 0.05), 0.0, 1.0);
+	float far = 1.0 / (1.0 - 0.84 * horizon * low);
+
+	// Position on the deck in layout pixels, then in units of a cloud.
+	float time = seconds;
+	vec2 layoutMid = vec2((layoutStart.x + layoutEnd.x) * 0.5, min(layoutStart.y, layoutEnd.y));
+	vec2 deck = (layoutMid + vec2(uScrollX, uScrollY))
+		+ vec2((n.x - 0.5) * far, n.y * far) * size
+		+ vec2(uSpeedX, uSpeedY) * time;
+	vec2 p = deck * max(uCloudScale, 0.01) * 0.001
+		+ vec2(0.7549, 0.5698) * uSeed;
+	float change = time * mix(0.0004, 0.004, clamp(uDrift, 0.0, 1.0));
+
+	// How each kind of cloud reads the noise: the stretch of its field, its puffs and its
+	// fibres, and how far the slow noise bends them.
+	vec2 fieldScale = vec2(0.24, 0.38);
+	vec2 puffScale = vec2(0.62, 0.92);
+	vec2 fibreScale = vec2(1.70, 2.10);
+	float bend = 0.10;
+	if (kind == 1.0) {
+		fieldScale = vec2(0.10, 0.62);
+		puffScale = vec2(0.16, 1.05);
+		fibreScale = vec2(0.34, 1.90);
+		bend = 0.06;
+	} else if (kind == 2.0) {
+		fieldScale = vec2(0.17, 0.60);
+		puffScale = vec2(0.30, 1.60);
+		fibreScale = vec2(0.26, 2.40);
+		bend = 0.22;
+	} else if (kind == 3.0) {
+		fieldScale = vec2(0.15, 0.13);
+		puffScale = vec2(0.38, 0.46);
+		fibreScale = vec2(1.15, 1.30);
+		bend = 0.08;
+	}
+
+	// All the noise there is: the field, the puffs, the fibres, and the puffs again a
+	// little nearer the light. The layers slide past each other, which is what makes the
+	// clouds change shape.
+	float field = storedNoise(p * fieldScale + vec2(change, 0.0)).g;
+	vec2 shift = vec2(field - 0.5, 0.5 - field) * bend;
+	vec2 puffAt = p * puffScale + shift + vec2(-change * 1.7, change * 0.6);
+	vec3 puff = storedNoise(puffAt).rgb;
+	float fibre = storedNoise(p * fibreScale + shift * 2.0 + vec2(change * 3.1, -change)).b;
+	float above = storedNoise(puffAt - vec2(0.010, 0.028) * puffScale).r;
+
+	vec3 sky = mix(uSkyTop, uSkyBottom, clamp(n.y, 0.0, 1.0));
+	vec3 lit = vec3(uCloudRed, uCloudGreen, uCloudBlue);
+	float tint = clamp(uSkyTint, 0.0, 1.0);
+	float cover = 0.0;
+	float light = 1.0;
+	float dark = 0.42;
+
+	if (kind == 0.0) {
+		// Cumulus: heads of puff wherever the field is high enough, frayed by the fibres.
+		float body = field * 0.62 + puff.r * 0.46 - fibre * 0.10 - mix(0.80, 0.42, density);
+		cover = smoothstep(0.0, mix(0.10, 0.34, softness), body);
+		// Bright where the puff falls away towards the light, darker in the deep of it.
+		light = 0.70 + (puff.r - above) * mix(0.8, 2.6, contrast) - smoothstep(0.05, 0.42, body) * 0.26 + (fibre - 0.5) * 0.10;
+	} else if (kind == 1.0) {
+		// Altostratus: a closed sheet. Density is how little light it lets through.
+		float bands = (field - 0.5) * 0.75 + (puff.g - 0.5) * 0.45 + (fibre - 0.5) * 0.22;
+		cover = clamp(mix(0.42, 0.96, density) + bands * mix(0.35, 0.9, contrast) * mix(1.25, 0.75, softness), 0.0, 1.0);
+		light = 0.56 + bands * 0.55;
+		tint = tint * 0.6;
+	} else if (kind == 2.0) {
+		// Cirrus: combed fibres in loose patches, thinning out downwards.
+		float patches = smoothstep(mix(0.72, 0.38, density), mix(1.02, 0.92, density), field * 0.72 + puff.g * 0.34);
+		float strands = smoothstep(mix(0.45, 0.20, softness), 1.0, fibre * 0.72 + puff.b * 0.34);
+		cover = patches * mix(0.25, 1.0, strands) * mix(0.75, 1.0, contrast) * mix(1.0, 0.6, low);
+		light = 0.92 + strands * 0.12;
+		tint = tint * 0.7;
+	} else {
+		// Cumulonimbus: a towering mass, spread out at the top, dark and flat below.
+		float up = 1.0 - clamp(n.y, 0.0, 1.0);
+		float anvil = smoothstep(0.62, 1.0, up) * 0.16;
+		float body = field * 0.70 + puff.r * 0.40 - fibre * 0.08 + anvil - mix(0.70, 0.26, density);
+		cover = smoothstep(0.0, mix(0.10, 0.30, softness), body);
+		float deep = smoothstep(0.04, 0.50, body);
+		light = 0.62 + (puff.r - above) * mix(1.0, 3.0, contrast) + 0.26 * up - 0.72 * deep;
+		dark = 0.30;
+		tint = tint * 0.8;
+	}
+
+	// Shaded cloud is the sky's own colour gone grey; lit cloud is the cloud colour.
+	vec3 shade = mix(lit * dark, sky * (dark + 0.30), 0.5);
+	vec3 colour = mix(shade, lit, clamp(light, 0.0, 1.0));
+	colour = mix(colour, colour * (sky + vec3(0.35)), tint * 0.55);
+
+	// Distance washes cloud out into the sky it stands in front of.
+	float haze = horizon * smoothstep(0.25, 1.0, low);
+	colour = mix(colour, sky, haze * 0.55);
+	float alpha = clamp(cover * uOpacity * (1.0 - haze * 0.45), 0.0, 1.0);
+
+	return vec4(clamp(colour, vec3(0.0), vec3(1.0)) * alpha, alpha);
+}
+// --- end of stored noise -------------------------------------------------------------
+
 void main(void){
+    // A game saved with version 1.3 has no value here, and Construct then hands WebGL a
+    // NaN. As a whole number that is never 1, so such a save keeps the clouds it had.
+    if (int(uStored) == 1){
+        vec2 storedSpan = srcOriginEnd - srcOriginStart;
+        gl_FragColor = storedClouds(all(greaterThan(abs(storedSpan), vec2(1e-4))) ? (vTex - srcOriginStart) / storedSpan : vTex);
+        return;
+    }
+
     vec4 front = texture2D(samplerFront, vTex);
     vec4 back = texture2D(samplerBack, vTex);
     vec4 base = front + back * (1.0 - front.a);
